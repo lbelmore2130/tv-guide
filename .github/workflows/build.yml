@@ -1,0 +1,27 @@
+name: Build trimmed guide
+on:
+  schedule:
+    - cron: "0 12 * * *"   # 4am Pacific (standard time)
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download full guide
+        env:
+          EPG_URL: ${{ secrets.EPG_URL }}
+        run: curl -sSf --retry 3 --max-time 300 -A "UHF" -o full.xml "$EPG_URL"
+      - name: Trim to US + sports channels
+        run: python3 filter_epg.py full.xml channels.txt epg.xml
+      - name: Publish to guide branch (no history kept)
+        run: |
+          mkdir pub && mv epg.xml pub/ && cd pub
+          git init -q -b guide
+          git config user.name "tv-guide bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add epg.xml
+          git commit -qm "Guide $(date -u +%F)"
+          git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" guide
